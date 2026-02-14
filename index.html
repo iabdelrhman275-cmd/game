@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>تحدي العباقرة | Hardcore Trivia</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@700;900&display=swap" rel="stylesheet">
+    <style>
+        :root { --main: #d35400; --accent: #f1c40f; --dark: #0f1215; --win: #27ae60; }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Cairo', sans-serif; }
+        body { background: var(--dark); color: white; height: 100vh; display: flex; align-items: center; justify-content: center; }
+        .container { width: 95%; max-width: 750px; background: #1c1f23; padding: 35px; border-radius: 20px; border: 3px solid var(--main); text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,0.8); }
+        .screen { display: none; flex-direction: column; gap: 20px; }
+        .active { display: flex; }
+        
+        h1 { font-size: 2.8rem; color: var(--accent); margin-bottom: 10px; }
+        input { padding: 18px; border-radius: 10px; border: 2px solid #333; background: #000; color: #fff; font-size: 1.2rem; text-align: center; width: 100%; }
+        .btn { padding: 18px; border-radius: 12px; border: none; cursor: pointer; font-weight: 900; font-size: 1.3rem; transition: 0.3s; background: var(--main); color: white; }
+        .btn:hover { transform: translateY(-3px); filter: brightness(1.2); }
+        .btn-join { background: #2980b9; }
+
+        /* Timer System */
+        #timer-bar { width: 100%; height: 8px; background: #333; border-radius: 4px; overflow: hidden; margin: 15px 0; }
+        #timer-fill { width: 100%; height: 100%; background: var(--accent); transition: linear; }
+
+        /* Options */
+        .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .opt { background: #2c3e50; padding: 22px; border-radius: 12px; cursor: pointer; border: 2px solid transparent; transition: 0.2s; font-weight: 700; }
+        .opt:hover { border-color: var(--accent); background: #34495e; }
+        .correct { background: var(--win) !important; border-color: #fff; }
+        .wrong { background: #c0392b !important; }
+
+        #room-code-display { font-size: 3rem; font-weight: 900; color: var(--accent); letter-spacing: 8px; margin: 20px 0; text-shadow: 0 0 10px rgba(241, 196, 15, 0.5); }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div id="home" class="screen active">
+            <h1>تحدي العباقرة 🧠</h1>
+            <input type="text" id="p-name" placeholder="اسم العبقري">
+            <button class="btn" onclick="createRoom()">إنشاء غرفة (Create)</button>
+            <button class="btn btn-join" onclick="showScreen('join')">انضمام بكود (Join)</button>
+        </div>
+
+        <div id="lobby" class="screen">
+            <h2>كود الغرفة:</h2>
+            <div id="room-code-display">----</div>
+            <p>شارك الكود مع أصحابك.. 10 أسئلة، 15 ثانية لكل سؤال!</p>
+            <button class="btn" onclick="initGame()" style="background:var(--win)">ابدأ التحدي الآن</button>
+        </div>
+
+        <div id="join" class="screen">
+            <h2>أدخل كود الغرفة</h2>
+            <input type="text" id="join-code" placeholder="أدخل 4 أرقام">
+            <button class="btn btn-join" onclick="processJoin()">دخول</button>
+            <button class="btn" style="background:#444" onclick="showScreen('home')">رجوع</button>
+        </div>
+
+        <div id="game" class="screen">
+            <div style="display:flex; justify-content:space-between; font-weight:bold; color:var(--accent);">
+                <span>سؤال: <span id="q-num">1</span> / 10</span>
+                <span>النقاط: <span id="score">0</span></span>
+            </div>
+            <div id="timer-bar"><div id="timer-fill"></div></div>
+            <h2 id="q-text" style="margin: 20px 0; font-size: 1.6rem;"></h2>
+            <div class="options-grid" id="options"></div>
+        </div>
+
+        <div id="result" class="screen">
+            <h1>انتهى الوقت! 🏁</h1>
+            <div style="background:#111; padding:30px; border-radius:15px;">
+                <h2 id="final-name" style="color:var(--accent);"></h2>
+                <h3 style="font-size: 2.5rem;">النتيجة: <span id="final-score">0</span></h3>
+            </div>
+            <button class="btn" onclick="location.reload()" style="margin-top:20px;">العودة للقائمة</button>
+        </div>
+    </div>
+
+<script>
+    // بنك أسئلة بشرية صعبة جداً
+    const hardBank = [
+        {q: "ما هي الدولة التي تعتبر الوحيدة التي لا تمتلك نشيداً وطنياً بكلمات؟", o: ["سان مارينو", "إسبانيا", "اليابان", "قبرص"], c: 1},
+        {q: "من هو العالم الذي صاغ قوانين حركة الكواكب؟", o: ["نيوتن", "جاليليو", "يوهانس كبلر", "كوبيرنيكوس"], c: 2},
+        {q: "ما هو العنصر الذي يمثل 78% من الغلاف الجوي للأرض؟", o: ["الأكسجين", "النيتروجين", "الهيدروجين", "الأرجون"], c: 1},
+        {q: "كم عدد القلوب التي يمتلكها حيوان الأخطبوط؟", o: ["قلب واحد", "قلبان", "ثلاثة قلوب", "أربعة قلوب"], c: 2},
+        {q: "ما هو المعدن الوحيد الذي يكون في حالة سائلة عند درجة حرارة الغرفة؟", o: ["الرصاص", "الزئبق", "القصدير", "البوتاسيوم"], c: 1},
+        {q: "في أي مدينة يوجد مقر محكمة العدل الدولية؟", o: ["جنيف", "بروكسل", "لاهاي", "فيينا"], c: 2},
+        {q: "ما هي أصغر عظمة في جسم الإنسان؟", o: ["الترقوة", "عظمة الركاب", "الفقرة العجزية", "الخنصر"], c: 1},
+        {q: "ما هو الغاز الذي تطلبه النباتات للقيام بعملية البناء الضوئي؟", o: ["الأكسجين", "ثاني أكسيد الكربون", "النيتروجين", "أول أكسيد الكربون"], c: 1},
+        {q: "من هو القائد الذي هزم الصليبيين في معركة حطين؟", o: ["نور الدين زنكي", "صلاح الدين الأيوبي", "الظاهر بيبرس", "سيف الدين قطز"], c: 1},
+        {q: "أي من هذه الكواكب ليس له أقمار طبيعية؟", o: ["المريخ", "نبتون", "الزهرة", "زحل"], c: 2},
+        {q: "ما هي الدولة الأفريقية التي لم يتم استعمارها أبداً؟", o: ["نيجيريا", "إثيوبيا", "السنغال", "غانا"], c: 1},
+        {q: "من هو مخترع الجدول الدوري للعناصر؟", o: ["ديميتري مندليف", "ألفريد نوبل", "تومسون", "بور"], c: 0},
+        {q: "ما هو أسرع كائن حي على الإطلاق (جوياً)؟", o: ["الفهد", "النعامة", "الصقر الجوال", "سمك التونة"], c: 2}
+    ];
+
+    let currentQuestions = [];
+    let qIdx = 0;
+    let score = 0;
+    let timer;
+    let playerName = "";
+
+    function showScreen(id) {
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+    }
+
+    function createRoom() {
+        playerName = document.getElementById('p-name').value;
+        if(!playerName) return alert("ادخل اسمك!");
+        const code = Math.floor(1000 + Math.random() * 9000);
+        document.getElementById('room-code-display').innerText = code;
+        showScreen('lobby');
+    }
+
+    function processJoin() {
+        playerName = document.getElementById('p-name').value;
+        const code = document.getElementById('join-code').value;
+        if(!playerName) return alert("سجل اسمك أولاً!");
+        if(code.length === 4) { startGame(); } else { alert("كود خطأ!"); }
+    }
+
+    function initGame() { startGame(); }
+
+    function startGame() {
+        currentQuestions = [...hardBank].sort(() => 0.5 - Math.random()).slice(0, 10);
+        qIdx = 0; score = 0;
+        showScreen('game');
+        loadQuestion();
+    }
+
+    function loadQuestion() {
+        if(qIdx >= 10) return endGame();
+        
+        const q = currentQuestions[qIdx];
+        document.getElementById('q-num').innerText = qIdx + 1;
+        document.getElementById('q-text').innerText = q.q;
+        document.getElementById('score').innerText = score;
+        
+        const optsDiv = document.getElementById('options');
+        optsDiv.innerHTML = "";
+        
+        q.o.forEach((opt, i) => {
+            const div = document.createElement('div');
+            div.className = 'opt';
+            div.innerText = opt;
+            div.onclick = () => checkAnswer(i, div);
+            optsDiv.appendChild(div);
+        });
+
+        startTimer();
+    }
+
+    function startTimer() {
+        const fill = document.getElementById('timer-fill');
+        fill.style.transition = 'none';
+        fill.style.width = '100%';
+        
+        setTimeout(() => {
+            fill.style.transition = 'width 15s linear';
+            fill.style.width = '0%';
+        }, 50);
+
+        clearInterval(timer);
+        timer = setInterval(() => {
+            checkAnswer(-1, null); // انتهى الوقت
+        }, 15000);
+    }
+
+    function checkAnswer(idx, btn) {
+        clearInterval(timer);
+        const q = currentQuestions[qIdx];
+        const all = document.querySelectorAll('.opt');
+        all.forEach(b => b.style.pointerEvents = 'none');
+
+        if(idx === q.c) {
+            btn.classList.add('correct');
+            score += 100;
+        } else if(idx !== -1) {
+            btn.classList.add('wrong');
+            all[q.c].classList.add('correct');
+        } else {
+            all[q.c].classList.add('correct'); // الوقت خلص
+        }
+
+        setTimeout(() => {
+            qIdx++;
+            loadQuestion();
+        }, 1500);
+    }
+
+    function endGame() {
+        showScreen('result');
+        document.getElementById('final-name').innerText = "اللاعب: " + playerName;
+        document.getElementById('final-score').innerText = score;
+    }
+</script>
+</body>
+</html>
